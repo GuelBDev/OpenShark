@@ -48,7 +48,7 @@ No Windows, a presença do receptor `1D57:FA60` não significa que o mouse está
 - [X6: capturas e documentação do receptor](https://github.com/blak0p/attack-shark-linux/blob/main/docs/protocol-captures.md)
 - [X11: codificadores e documentação](https://github.com/HarukaYamamoto0/attack-shark-x11-driver)
 
-A tabela PAW3311 usada no DPI do X11 é derivada de código MIT; veja [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md). A arte do mouse é opcional: sem a pasta do software oficial, o painel usa um desenho próprio. O OpenShark não é afiliado à Attack Shark.
+A tabela PAW3311 usada no DPI do X11 é derivada de código MIT; veja [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md). As fotos dos mouses em `assets/mice` são imagens de produto da Attack Shark, usadas só para identificar cada modelo. O OpenShark não é afiliado à Attack Shark.
 
 ## Atualizações
 

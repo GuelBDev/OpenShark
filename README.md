@@ -48,7 +48,7 @@ No Windows, a presença do receptor `1D57:FA60` não significa que o mouse está
 - [X6: capturas e documentação do receptor](https://github.com/blak0p/attack-shark-linux/blob/main/docs/protocol-captures.md)
 - [X11: codificadores e documentação](https://github.com/HarukaYamamoto0/attack-shark-x11-driver)
 
-A tabela PAW3311 usada no DPI do X11 é derivada de código MIT; veja [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md). A arte do mouse é opcional: o painel usa a pasta do software oficial, se existir, ou um desenho próprio. O `build.ps1` inclui essa arte no executável quando encontra `Attack Shark Software\res\skins` ao lado dele. O OpenShark não é afiliado à Attack Shark.
+A tabela PAW3311 usada no DPI do X11 é derivada de código MIT; veja [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md). As fotos dos mouses em `OpenShark/assets/mice` são imagens de produto da Attack Shark, usadas só para identificar cada modelo; os direitos são da marca. O logotipo oficial é opcional: o `build.ps1` só o inclui quando encontra `Attack Shark Software\res\skins` ao lado dele. O OpenShark não é afiliado à Attack Shark.
 
 ## Atualizações
 
@@ -61,8 +61,8 @@ O Windows controla a área visível da bandeja: ative OpenShark.exe nas configur
 O número da bateria fica no ícone da bandeja, no canto direito da barra de tarefas, e é atualizado a cada leitura, inclusive com o cabo conectado. Passe o mouse sobre o ícone para ver o tempo restante.
 
 - **X11** informa a porcentagem exata, de 1 em 1%.
-- **R1 e X6** só informam a bateria de 10 em 10%. Entre duas leituras, o OpenShark **estima** o valor de 1 em 1% e marca com `≈`. A estimativa nunca sai do nível informado e é corrigida a cada nova leitura.
-- **Duração média**, **recarga média** e **tempo restante** são medidos neste PC. Aparecem como "Medindo…" até o mouse gastar ou recarregar um nível completo de 10%. O tempo com o PC desligado não conta. O histórico fica em `%LOCALAPPDATA%\OpenShark\battery.json`.
+- **R1 e X6** só informam a bateria de 10 em 10%. Entre duas leituras, o OpenShark **calcula** o valor de 1 em 1% e marca com `≈`. No teste com um R1, o nível informado ficou parado enquanto o cabo estava conectado; durante a carga, o valor avança pelo tempo e é corrigido na primeira leitura sem fio.
+- **Duração média**, **recarga média** e **tempo restante** começam com os dados anunciados pelo fabricante, marcados com `≈`: R1 65 h de uso e 2 h de carga; X11 65 h e 2,5 h; X6 200 h e 2,5 h (ponto médio de 2 a 3 h). Depois que o app acompanha um nível completo, passam a usar a média medida no seu mouse. O tempo com o PC desligado não conta. O histórico fica em `%LOCALAPPDATA%\OpenShark\battery.json`.
 
 ## Avisos na tela (v0.7.0)
 
@@ -74,7 +74,7 @@ Os avisos nunca recebem foco nem cliques. Se houver um jogo ou app em tela cheia
 
 A interface principal usa Qt/PySide6 6.8.3: painéis com gradientes reais, bordas iluminadas, marcadores laranja, controles alinhados e uma visualização 2D com o mouse no centro. Bateria, carregamento USB, estágio de DPI físico e atualizações continuam integrados ao monitor HID.
 
-O código das telas está em `OpenShark/qt_ui.py`. Fora dessa instalação, a interface usa uma ilustração própria como alternativa. Qt/PySide6 usa a opção LGPLv3; os textos das licenças ficam em `OpenShark/assets/licenses`. Para reconstruir com bibliotecas compatíveis modificadas, altere a dependência em `requirements.txt`, instale-a e execute `build.ps1`.
+O código das telas está em `OpenShark/qt_ui.py`. Qt/PySide6 usa a opção LGPLv3; os textos das licenças ficam em `OpenShark/assets/licenses`. Para reconstruir com bibliotecas compatíveis modificadas, altere a dependência em `requirements.txt`, instale-a e execute `build.ps1`.
 ## Instalador Windows
 
 O instalador oficial está disponível em [Releases](https://github.com/GuelBDev/OpenShark/releases/latest).

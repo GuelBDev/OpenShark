@@ -2,7 +2,8 @@
 
 R1 and X6 only report the charge in steps of 10%; X11 reports every 1%. For the
 stepped models the value shown between two reports is an estimate that moves at
-the measured charge or discharge rate and never leaves the reported step.
+the charge or discharge rate. While discharging it never leaves the reported
+step; the R1 freezes its level on the cable, so a charge is followed by time.
 """
 
 from dataclasses import dataclass
@@ -15,8 +16,10 @@ import time
 from typing import Optional
 
 
-# Used only to move the estimate until this mouse has its own measurements.
-NOMINAL_HOURS = {"discharge": 50.0, "charge": 2.0}
+# Advertised (hours of use, hours to charge), used until this mouse is measured.
+# R1 and X11: 300 mAh, 65 h, about 2 h and 2-3 h. X6: 200 h, 2-3 h.
+NOMINAL_HOURS = {"R1": (65.0, 2.0), "X11": (65.0, 2.5), "X6": (200.0, 2.5)}
+MODES = ("discharge", "charge")
 # Full-cycle durations outside these limits are measurement errors.
 PLAUSIBLE_HOURS = {"discharge": (2.0, 1000.0), "charge": (0.3, 24.0)}
 MAX_GAP = 600           # longer silence means PC off or mouse asleep, not use
@@ -29,8 +32,10 @@ SAVE_INTERVAL = 60
 class BatteryReading:
     estimate: int
     approximate: bool
-    discharge_hours: Optional[float]
-    charge_hours: Optional[float]
+    discharge_hours: float
+    charge_hours: float
+    discharge_measured: bool
+    charge_measured: bool
     remaining_seconds: Optional[float]
 
 
@@ -63,9 +68,9 @@ class BatteryTracker:
             for key, saved in data["devices"].items():
                 record = self._new_record()
                 if (all(_number(saved[k]) for k in ("raw", "value", "last"))
-                        and 0 <= saved["raw"] <= 100 and saved["mode"] in NOMINAL_HOURS):
+                        and 0 <= saved["raw"] <= 100 and saved["mode"] in MODES):
                     record.update({k: saved[k] for k in ("raw", "value", "last", "mode")})
-                for mode in NOMINAL_HOURS:
+                for mode in MODES:
                     record["samples"][mode] = [
                         [points, seconds] for points, seconds in saved["samples"][mode]
                         if _number(points) and _number(seconds) and self._plausible(mode, points, seconds)]
@@ -180,15 +185,17 @@ class BatteryTracker:
             record["session_learned"] = True  # time spent full is not charging
 
         level = record["raw"]
-        hours = self._measured_hours(record, mode)
-        rate = 100 / ((hours or NOMINAL_HOURS[mode]) * 3600)
+        measured = {m: self._measured_hours(record, m) for m in MODES}
+        nominal = dict(zip(MODES, NOMINAL_HOURS.get(key, NOMINAL_HOURS["R1"])))
+        hours = {m: measured[m] or nominal[m] for m in MODES}
+        rate = 100 / (hours[mode] * 3600)
         if step <= 1 or full or (charging and level >= 100):
             record["value"] = float(level)
         else:
             value = record["value"] + direction * rate * elapsed
             low, high = level - step + 1, level + step - 1
             if charging:
-                record["value"] = min(max(value, low), high, 99.0)
+                record["value"] = min(max(value, low), 99.0)  # only "full" is 100
             else:
                 record["value"] = max(min(value, high, 100.0), low, 1.0)
         record["last"] = now
@@ -200,10 +207,11 @@ class BatteryTracker:
         value = record["value"]
         estimate = math.floor(value + 1e-6) if charging else math.ceil(value - 1e-6)
         remaining = None
-        if hours and not full:
+        if not full and not (charging and value >= 99):
             remaining = ((100 - value) if charging else value) / rate
         return BatteryReading(
             estimate=estimate, approximate=step > 1 and estimate != level,
-            discharge_hours=self._measured_hours(record, "discharge"),
-            charge_hours=self._measured_hours(record, "charge"),
+            discharge_hours=hours["discharge"], charge_hours=hours["charge"],
+            discharge_measured=measured["discharge"] is not None,
+            charge_measured=measured["charge"] is not None,
             remaining_seconds=remaining or None)

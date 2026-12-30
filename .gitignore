@@ -5,3 +5,4 @@ OpenShark/dist/
 .planning/
 *.png
 /dist/
+!OpenShark/assets/**/*.png

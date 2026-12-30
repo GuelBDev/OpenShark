@@ -49,6 +49,8 @@ class BatteryState:
     full: bool = False
     discharge_hours: Optional[float] = None
     charge_hours: Optional[float] = None
+    discharge_measured: bool = False
+    charge_measured: bool = False
     remaining_seconds: Optional[float] = None
 
     @property
@@ -261,6 +263,8 @@ class MouseMonitor:
                        full=full, last_seen=time.time(), estimate=reading.estimate,
                        approximate=reading.approximate, discharge_hours=reading.discharge_hours,
                        charge_hours=reading.charge_hours,
+                       discharge_measured=reading.discharge_measured,
+                       charge_measured=reading.charge_measured,
                        remaining_seconds=reading.remaining_seconds)
 
     def _initial_state(self, descriptor, descriptors, previous):
@@ -277,7 +281,9 @@ class MouseMonitor:
                             model=state.model or previous.model, percent=previous.percent,
                             estimate=previous.estimate, approximate=previous.approximate,
                             discharge_hours=previous.discharge_hours,
-                            charge_hours=previous.charge_hours, last_seen=previous.last_seen)
+                            charge_hours=previous.charge_hours,
+                            discharge_measured=previous.discharge_measured,
+                            charge_measured=previous.charge_measured, last_seen=previous.last_seen)
         return state
 
     def _handle(self, raw, state, descriptor, descriptors):

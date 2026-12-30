@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (QApplication, QWidget, QFrame, QLabel, QPushButto
     QStackedWidget, QScrollArea, QCheckBox, QInputDialog, QFileDialog,
     QMessageBox, QMenu, QPlainTextEdit, QLineEdit, QDialog, QDialogButtonBox, QSizeGrip)
 from .alerts import BatteryStepAlert
-from .battery import format_duration
+from .battery import NOMINAL_HOURS, format_duration
 from .overlay import Toast
 from .profiles import (ProfileStore, BUTTON_ACTIONS, DPI_STEP, MAX_DPI, MAX_SLEEP,
                        default_profile, validate_profile)
@@ -28,7 +28,14 @@ from . import updates
 
 ORANGE = "#ff790d"
 COLORS = ("#ff3c3f", "#ff8213", "#e1df00", "#00e167", "#00caf4", "#974bff")
-CHEVRON = (Path(getattr(sys,"_MEIPASS",Path(__file__).parent.parent))/"OpenShark/assets/chevron.svg").as_posix()
+ASSETS = Path(getattr(sys,"_MEIPASS",Path(__file__).resolve().parent.parent))/"OpenShark/assets"
+CHEVRON = (ASSETS/"chevron.svg").as_posix()
+# Position of buttons 1-6 in each photo, as a fraction of its width and height.
+HOTSPOTS = {
+    "R1": ((.21,.20),(.77,.20),(.50,.18),(.06,.43),(.05,.57),(.49,.37)),
+    "X6": ((.20,.19),(.78,.19),(.505,.20),(.03,.43),(.03,.57),(.50,.41)),
+    "X11": ((.21,.20),(.47,.05),(.33,.08),(.30,.40),(.45,.49),(.48,.17)),
+}
 STYLE = '''
 QWidget { color:#eef2f7; font-family:'Segoe UI'; font-size:13px; background:transparent; }
 QDialog { background:#101922; }
@@ -152,8 +159,7 @@ class MouseScene(QWidget):
 
     def set_model(self,model):
         self.model=model
-        path=art_path({"R1":"ms_3","X6":"ms_1","X11":"ms_4"}[model]+"/mouse.png")
-        self.pix=QPixmap(str(path)) if path else QPixmap();self.update()
+        self.pix=QPixmap(str(ASSETS/"mice"/f"{model}.png"));self.update()
 
     def paintEvent(self,event):
         p=QPainter(self);p.setRenderHint(QPainter.Antialiasing);p.setRenderHint(QPainter.SmoothPixmapTransform)
@@ -175,42 +181,22 @@ class MouseScene(QWidget):
         p.setPen(QPen(QColor(41,72,92,40),1))
         for n in range(-7,8):p.drawLine(QPointF(cx+n*25,h*.83),QPointF(cx+n*48,h))
         for n in range(7):p.drawLine(QPointF(12,h*.83+n*14),QPointF(w-12,h*.83+n*14))
-        height=min(h*.82,550);width=height*(self.pix.width()/self.pix.height() if not self.pix.isNull() else .56)
+        if self.pix.isNull():return
+        scale=min(h*.82/self.pix.height(),w*.9/self.pix.width(),1.25);width=self.pix.width()*scale;height=self.pix.height()*scale
         target=QRectF(cx-width/2,cy-height/2,width,height)
+        # The mice are black: a cool backlight separates them from the dark panel.
+        back=QRadialGradient(QPointF(cx,cy),max(width,height)*.62)
+        back.setColorAt(0,QColor(122,158,190,150));back.setColorAt(.55,QColor(70,104,134,80));back.setColorAt(1,QColor(0,0,0,0));p.fillRect(self.rect(),back)
         if target.right()<w-85:
             p.setPen(QColor("#20384b"));p.setFont(QFont("Segoe UI",15,QFont.Bold,True));p.drawText(w-110,38,"ATTACK");p.drawText(w-93,57,"SHARK")
         warm=QRadialGradient(QPointF(cx,cy+height*.35),width*.8)
         warm.setColorAt(0,QColor(255,111,33,42));warm.setColorAt(1,QColor(0,0,0,0));p.fillRect(self.rect(),warm)
-        if not self.pix.isNull():
-            p.drawPixmap(target,self.pix,QRectF(self.pix.rect()))
-            if self.model=="R1":
-                # Repaint numbered hotspots in the reference's orange finish.
-                self.hotspots(p,target,[(x/225,y/398) for x,y in ((55,74),(163,74),(110,70),(17,147),(20,211),(110,145))])
-                p.setFont(QFont("Segoe UI",30,QFont.Bold,True));p.setPen(QColor("#17222b"));p.drawText(QRectF(cx-30,target.y()+height*.80,60,45),Qt.AlignCenter,"A")
-        else:
-            shape=QPainterPath();shape.moveTo(cx,target.top())
-            shape.cubicTo(target.left()+width*.10,target.top(),target.left(),target.top()+height*.10,target.left(),target.top()+height*.25)
-            shape.lineTo(target.left()+width*.035,target.top()+height*.63)
-            shape.cubicTo(target.left()+width*.06,target.bottom()-height*.07,target.left()+width*.28,target.bottom(),cx,target.bottom())
-            shape.cubicTo(target.right()-width*.28,target.bottom(),target.right()-width*.06,target.bottom()-height*.07,target.right()-width*.035,target.top()+height*.63)
-            shape.lineTo(target.right(),target.top()+height*.25)
-            shape.cubicTo(target.right(),target.top()+height*.10,target.right()-width*.10,target.top(),cx,target.top());shape.closeSubpath()
-            g=QLinearGradient(target.topLeft(),target.bottomRight());g.setColorAt(0,QColor("#fffdf7"));g.setColorAt(.6,QColor("#cdd2d6"));g.setColorAt(1,QColor("#939ba1"));p.fillPath(shape,g)
-            p.setPen(QPen(QColor("#39434b"),1.5));p.drawLine(QPointF(cx,target.top()+2),QPointF(cx,target.top()+height*.26))
-            wheel=QRectF(cx-width*.07,target.top()+height*.09,width*.14,height*.11)
-            p.setPen(QPen(QColor("#252d33"),1));p.setBrush(QColor("#252d33"));p.drawRoundedRect(wheel,5,5)
-            p.setPen(QPen(QColor("#ff790d"),2));p.drawLine(QPointF(cx,wheel.top()+3),QPointF(cx,wheel.bottom()-3))
-            p.setPen(QPen(QColor("#39434b"),1.4));p.drawArc(QRectF(target.left()+width*.02,target.top()+height*.21,width*.96,height*.48),190*16,160*16)
-            p.setPen(QPen(QColor(255,121,13,170),2));p.drawLine(QPointF(target.left()+1,target.top()+height*.22),QPointF(target.left()+1,target.top()+height*.57))
-            for sy in (.39,.52):
-                side=QRectF(target.left()-width*.015,target.top()+height*sy,width*.09,height*.075)
-                p.setPen(QPen(QColor("#3c454c"),1));p.setBrush(QColor("#78858d"));p.drawRoundedRect(side,4,4)
-            self.hotspots(p,target,((.25,.17),(.75,.17),(.5,.145),(.03,.4275),(.03,.5575),(.5,.33)))
+        p.drawPixmap(target,self.pix,QRectF(self.pix.rect()));self.hotspots(p,target,HOTSPOTS[self.model])
 
     def hotspots(self,p,target,points):
         """Numbers that match the list of buttons on the left."""
         for n,(x,y) in enumerate(points,1):
-            point=QPointF(target.x()+x*target.width(),target.y()+y*target.height());radius=12*target.width()/225
+            point=QPointF(target.x()+x*target.width(),target.y()+y*target.height());radius=13
             g=QRadialGradient(point,radius*1.7);g.setColorAt(0,QColor(255,125,18,150));g.setColorAt(1,QColor(255,80,0,0))
             p.setPen(Qt.NoPen);p.setBrush(g);p.drawEllipse(point,radius*1.7,radius*1.7)
             grad=QLinearGradient(point-QPointF(0,radius),point+QPointF(0,radius));grad.setColorAt(0,QColor("#ff9b32"));grad.setColorAt(1,QColor("#ff6000"))
@@ -417,9 +403,8 @@ class Dashboard(QWidget):
         battery.box.addWidget(inner)
         averages=QHBoxLayout();averages.setSpacing(10);self.battery_stats={}
         for key,title in (("discharge","Duração média"),("charge","Recarga média"),("remaining","Tempo restante")):
-            cell=QVBoxLayout();cell.setSpacing(1);cell.addWidget(label(title,11,"#8295a7"));value=label("Medindo…",14,bold=True);cell.addWidget(value);averages.addLayout(cell,1);self.battery_stats[key]=value
-        self.battery_stats["discharge"].setToolTip("Horas de uso de 100% a 0%, medidas neste PC.\nAparece depois que o mouse gastar um nível completo.")
-        self.battery_stats["charge"].setToolTip("Tempo de 0% a 100% no cabo, medido neste PC.\nAparece depois que o mouse recarregar um nível completo.")
+            cell=QVBoxLayout();cell.setSpacing(1);heading=label(title,11,"#8295a7");cell.addWidget(heading);value=label("Medindo…",14,bold=True);cell.addWidget(value);averages.addLayout(cell,1);self.battery_stats[key]=value
+        self.remaining_title=heading  # last column
         battery.box.addLayout(averages);middle.addWidget(battery)
         midw=QWidget();midw.setLayout(middle);layout.addWidget(midw,35)
 
@@ -741,13 +726,17 @@ class Dashboard(QWidget):
         self.battery_text.setText("—" if level is None else f"{'≈ ' if state.approximate else ''}{level}%")
         self.battery_note.setText("Sem leitura" if not state.connected else "Aguardando leitura" if level is None
                                   else f"Mouse informou {state.percent}%" if state.approximate else "Leitura do mouse")
-        self.battery_note.setToolTip("Este modelo só informa a bateria de 10 em 10%.\nEntre duas leituras, o OpenShark estima o valor de 1 em 1%." if state.approximate else "")
+        self.battery_note.setToolTip("Este modelo só informa a bateria de 10 em 10%, e o nível fica parado enquanto carrega.\nEntre as leituras, o OpenShark calcula o valor de 1 em 1%." if state.approximate else "")
         note,color=("Desconectado","#8a99a8") if not state.connected else ("● Carga completa","#71c9f8") if state.full else ("● Carregando","#71c9f8") if charging else ("● Em uso sem fio","#18ed7c")
         self.battery_connection.setText(note);self.battery_connection.setStyleSheet(f"font-size:12px;color:{color};")
-        for key,hours in (("discharge",state.discharge_hours),("charge",state.charge_hours),
-                          ("remaining",state.remaining_seconds and state.remaining_seconds/3600)):
-            self.battery_stats[key].setText("—" if not state.connected or (key=="remaining" and state.full) else "Medindo…" if not hours
-                                            else format_duration(hours)+(" até 100%" if key=="remaining" and charging else ""))
+        discharge,charge=NOMINAL_HOURS[self.store.model]
+        for key,hours,nominal,measured in (("discharge",state.discharge_hours,discharge,state.discharge_measured),("charge",state.charge_hours,charge,state.charge_measured)):
+            self.battery_stats[key].setText(("" if measured else "≈ ")+format_duration(hours or nominal))
+            self.battery_stats[key].setToolTip("Medida no seu mouse, neste PC." if measured else "Calculada com os dados do fabricante para este modelo.\nSerá trocada pela média do seu mouse quando houver medição.")
+        remaining=state.remaining_seconds
+        self.battery_stats["remaining"].setText("—" if level is None or state.full else ("Quase cheia" if charging else "—") if not remaining
+                                                else f"≈ {format_duration(remaining/3600)}")
+        self.remaining_title.setText("Até carregar" if charging else "Tempo restante")
         self.power_mode.setText("—" if not state.connected else "Cabo USB" if state.wired else "Wireless · 2,4 GHz")
 
     def tick(self):

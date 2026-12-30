@@ -27,10 +27,15 @@ class TrackerTests(unittest.TestCase):
         return readings
 
     def test_charging_climbs_one_percent_at_a_time(self):
-        values = [r.estimate for r in self.feed(50, 60, charging=True)]
-        self.assertEqual(sorted(set(values)), list(range(50, 60)))
+        # A physical R1 kept reporting 50% on the cable and 80% once unplugged.
+        readings = self.feed(50, 36, charging=True)
+        values = [r.estimate for r in readings]
         self.assertEqual(values, sorted(values))
-        self.assertEqual(self.feed(60, 1, charging=True)[0].estimate, 60)
+        self.assertAlmostEqual(values[-1], 79, delta=1)
+        self.assertAlmostEqual(readings[-1].remaining_seconds / 60, 24, delta=1.5)
+        self.assertEqual(self.feed(80, 1)[-1].estimate, 80)
+        last = self.feed(80, 120, charging=True)[-1]
+        self.assertEqual((last.estimate, last.remaining_seconds), (99, None))
 
     def test_discharging_falls_and_stays_inside_the_step(self):
         values = [r.estimate for r in self.feed(50, 60 * 12)]
@@ -38,14 +43,22 @@ class TrackerTests(unittest.TestCase):
         self.assertEqual(values, sorted(values, reverse=True))
         self.assertEqual(self.feed(40, 1)[0].estimate, 40)
 
+    def test_advertised_averages_until_measured(self):
+        for model, expected in (("R1", (65, 2)), ("X11", (65, 2.5)), ("X6", (200, 2.5))):
+            reading = self.tracker.update(model, 50, False, 10, now=1.0)
+            self.assertEqual((reading.discharge_hours, reading.charge_hours), expected)
+            self.assertFalse(reading.discharge_measured or reading.charge_measured)
+            self.assertAlmostEqual(reading.remaining_seconds / 3600, expected[0] / 2)
+
     def test_direct_percentage_is_never_estimated(self):
         for reading in self.feed(73, 120, step=1):
             self.assertEqual((reading.estimate, reading.approximate), (73, False))
 
     def test_averages_need_a_whole_level_and_survive_restart(self):
-        self.assertIsNone(self.feed(90, 60)[-1].discharge_hours)  # started mid-level
-        self.assertIsNone(self.feed(80, 240)[-1].discharge_hours)
+        self.assertFalse(self.feed(90, 60)[-1].discharge_measured)  # started mid-level
+        self.assertFalse(self.feed(80, 240)[-1].discharge_measured)
         reading = self.feed(70, 1)[-1]
+        self.assertTrue(reading.discharge_measured)
         self.assertAlmostEqual(reading.discharge_hours, 40, delta=0.2)
         self.assertAlmostEqual(reading.remaining_seconds / 3600, 28, delta=0.3)
         self.tracker.save()
@@ -57,16 +70,16 @@ class TrackerTests(unittest.TestCase):
         self.feed(80, 60)
         self.now += 8 * 3600
         self.feed(80, 60)
-        self.assertIsNone(self.feed(70, 1)[-1].discharge_hours)
+        self.assertFalse(self.feed(70, 1)[-1].discharge_measured)
 
     def test_charge_average(self):
         self.feed(40, 5, charging=True)
-        self.feed(50, 12, charging=True)
-        self.assertAlmostEqual(self.feed(60, 1, charging=True)[-1].charge_hours, 2, delta=0.1)
+        self.feed(50, 15, charging=True)
+        self.assertAlmostEqual(self.feed(60, 1, charging=True)[-1].charge_hours, 2.5, delta=0.1)
 
     def test_charge_is_learned_even_if_the_level_freezes_on_the_cable(self):
-        self.feed(30, 60, charging=True)
-        self.assertAlmostEqual(self.feed(80, 1)[-1].charge_hours, 2, delta=0.1)
+        self.feed(30, 75, charging=True)
+        self.assertAlmostEqual(self.feed(80, 1)[-1].charge_hours, 2.5, delta=0.1)
 
     def test_voltage_wobble_is_ignored_but_a_real_rise_is_not(self):
         self.feed(60, 5)
