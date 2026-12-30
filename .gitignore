@@ -4,3 +4,4 @@ __pycache__/
 OpenShark/dist/
 .planning/
 *.png
+/dist/

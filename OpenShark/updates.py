@@ -10,7 +10,7 @@ import sys
 import tempfile
 from urllib.request import Request, urlopen
 
-VERSION = "0.6.3"
+VERSION = "0.7.0"
 DEFAULT_REPOSITORY = "GuelBDev/OpenShark"
 SETTINGS = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "OpenShark" / "updates.json"
 
@@ -25,7 +25,7 @@ def repository(value):
 def saved_repository():
     try:
         return repository(json.loads(SETTINGS.read_text(encoding="utf-8"))["repository"])
-    except (OSError, ValueError, KeyError):
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return DEFAULT_REPOSITORY
 
 
@@ -79,6 +79,14 @@ def download(release):
     return target
 
 
+def _writable(folder):
+    try:
+        with tempfile.TemporaryFile(dir=folder):
+            return True
+    except OSError:
+        return False
+
+
 def install(staged):
     if not getattr(sys, "frozen", False):
         raise ValueError("Use o executável portátil para instalar atualizações")
@@ -105,8 +113,17 @@ for ($attempt = 0; $attempt -lt 40; $attempt++) {{
 if (-not $installed) {{
   if (Test-Path -LiteralPath {quote(backup)}) {{ Copy-Item -LiteralPath {quote(backup)} -Destination {quote(target)} -Force }}
 }}
-Start-Process -FilePath {quote(target)}
+# explorer.exe starts the app as the normal user even if this helper is elevated.
+Start-Process -FilePath explorer.exe -ArgumentList ('"' + {quote(target)} + '"')
 """
     encoded = base64.b64encode(script.encode("utf-16le")).decode("ascii")
-    subprocess.Popen(["powershell.exe", "-NoProfile", "-WindowStyle", "Hidden", "-EncodedCommand", encoded],
-                      creationflags=subprocess.CREATE_NO_WINDOW)
+    arguments = ["-NoProfile", "-WindowStyle", "Hidden", "-EncodedCommand", encoded]
+    if _writable(target.parent):
+        subprocess.Popen(["powershell.exe", *arguments], creationflags=subprocess.CREATE_NO_WINDOW)
+        return
+    # Under Program Files the replacement helper needs elevation (UAC prompt).
+    import ctypes
+    result = ctypes.windll.shell32.ShellExecuteW(None, "runas", "powershell.exe",
+                                                 " ".join(arguments), None, 0)
+    if result <= 32:
+        raise OSError(f"Não foi possível iniciar a atualização (código {result})")

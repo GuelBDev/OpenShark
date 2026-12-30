@@ -4,8 +4,8 @@ Sources: https://code.qt.io/pyside/pyside-setup and https://code.qt.io/qt/qtbase
 Licenses are included in assets/licenses. Build instructions and dependency
 versions are provided in this repository, allowing users to rebuild with
 modified compatible Qt libraries. No restriction is placed on debugging or
-replacing these LGPL libraries. The vendor mouse artwork is loaded from the
-user's existing official installation and is not bundled in the executable.
+replacing these LGPL libraries. The vendor mouse artwork is optional and is not
+part of this repository; build.ps1 bundles it only when it exists locally.
 
 PAW3311 DPI lookup table from https://github.com/HarukaYamamoto0/attack-shark-x11-driver
 

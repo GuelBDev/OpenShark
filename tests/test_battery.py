@@ -7,13 +7,17 @@ from OpenShark.monitor import BatteryState, device_candidate, parse_battery_even
 class ProtocolTests(unittest.TestCase):
     def test_r1_x6_steps_and_x11_direct_percent(self):
         self.assertEqual(parse_battery_event([3, 0x10, 0x40, 1, 9]),
-                         (0x10, 90, None))
+                         (0x10, 90, False))
         self.assertEqual(parse_battery_event([3, 0x85, 0x40, 1, 1]),
-                         (0x85, 10, None))
+                         (0x85, 10, False))
         self.assertEqual(parse_battery_event([3, 0x55, 0x40, 1, 9]),
                          (0x55, 9, False))
         self.assertEqual(parse_battery_event([3, 0x55, 0x40, 3, 30]),
                          (0x55, 30, True))
+
+    def test_r1_reports_charging_by_cable(self):
+        # Captured from a physical R1 plugged in at 50%.
+        self.assertEqual(parse_battery_event([3, 0x10, 0x40, 3, 5]), (0x10, 50, True))
 
     def test_invalid_reports_are_not_battery(self):
         for report in ([], [3, 0x10, 0x10, 1, 9],
