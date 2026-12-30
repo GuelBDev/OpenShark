@@ -34,7 +34,7 @@ CHEVRON = (ASSETS/"chevron.svg").as_posix()
 HOTSPOTS = {
     "R1": ((.21,.20),(.77,.20),(.50,.18),(.06,.43),(.05,.57),(.49,.37)),
     "X6": ((.20,.19),(.78,.19),(.505,.20),(.03,.43),(.03,.57),(.50,.41)),
-    "X11": ((.21,.20),(.47,.05),(.33,.08),(.30,.40),(.45,.49),(.48,.17)),
+    "X11": ((.22,.245),(.58,.12),(.32,.055),(.31,.39),(.45,.50),(.44,.15)),
 }
 STYLE = '''
 QWidget { color:#eef2f7; font-family:'Segoe UI'; font-size:13px; background:transparent; }
@@ -153,9 +153,13 @@ class Backdrop(QWidget):
 
 class MouseScene(QWidget):
     def __init__(self,model):
-        super().__init__();self.model=model;self.setMinimumSize(290,440)
+        super().__init__();self.model=model;self.active=None;self.setMinimumSize(290,440)
         self.pix=QPixmap()
         self.set_model(model)
+
+    def set_active(self,button):
+        """Enlarge the number of the button being configured (0-5 or None)."""
+        if button!=self.active:self.active=button;self.update()
 
     def set_model(self,model):
         self.model=model
@@ -163,51 +167,49 @@ class MouseScene(QWidget):
 
     def paintEvent(self,event):
         p=QPainter(self);p.setRenderHint(QPainter.Antialiasing);p.setRenderHint(QPainter.SmoothPixmapTransform)
-        w,h=self.width(),self.height();cx=w/2;cy=h*.48;r=min(w*.48,h*.43)
-        halo=QRadialGradient(QPointF(cx,cy),r*1.15)
-        halo.setColorAt(0,QColor(27,39,51,30));halo.setColorAt(.7,QColor(249,102,12,14));halo.setColorAt(1,QColor(0,0,0,0))
-        p.fillRect(self.rect(),halo)
-        p.setPen(QPen(QColor("#1a3345"),1));p.drawEllipse(QPointF(cx,cy),r,r*1.18)
-        for a in range(0,360,2):
-            rad=math.radians(a);length=9 if a%10==0 else 4
-            p.setPen(QPen(QColor(64,98,123,100 if a<200 else 55),1))
-            p.drawLine(QPointF(cx+math.cos(rad)*r,cy+math.sin(rad)*r*1.18),QPointF(cx+math.cos(rad)*(r+length),cy+math.sin(rad)*(r*1.18+length)))
-        ring=QRectF(cx-r,cy-r*1.18,r*2,r*2.36)
-        for width,alpha in ((13,8),(7,22),(3,230)):
-            p.setPen(QPen(QColor(255,110,20,alpha),width))
-            p.drawArc(ring,156*16,42*16);p.drawArc(ring,-22*16,42*16)
-        p.setPen(QColor("#773b24"));p.setFont(QFont("Segoe UI",25,QFont.Bold,True));p.drawText(12,48,self.model)
-        # Technical floor grid, deliberately subtle under the product.
-        p.setPen(QPen(QColor(41,72,92,40),1))
-        for n in range(-7,8):p.drawLine(QPointF(cx+n*25,h*.83),QPointF(cx+n*48,h))
-        for n in range(7):p.drawLine(QPointF(12,h*.83+n*14),QPointF(w-12,h*.83+n*14))
+        w,h=self.width(),self.height();cx=w/2;cy=h*.48
+        p.setPen(QColor("#ffa45c"));p.setFont(QFont("Segoe UI",25,QFont.Bold,True));p.drawText(12,48,self.model)
         if self.pix.isNull():return
-        scale=min(h*.82/self.pix.height(),w*.9/self.pix.width(),1.25);width=self.pix.width()*scale;height=self.pix.height()*scale
+        scale=min(h*.82/self.pix.height(),w*.8/self.pix.width(),1.25);width=self.pix.width()*scale;height=self.pix.height()*scale
         target=QRectF(cx-width/2,cy-height/2,width,height)
         # The mice are black: a cool backlight separates them from the dark panel.
-        back=QRadialGradient(QPointF(cx,cy),max(width,height)*.62)
-        back.setColorAt(0,QColor(122,158,190,150));back.setColorAt(.55,QColor(70,104,134,80));back.setColorAt(1,QColor(0,0,0,0));p.fillRect(self.rect(),back)
+        back=QRadialGradient(QPointF(0,0),1)  # unit circle, stretched to fade before the edges
+        back.setColorAt(0,QColor(122,158,190,150));back.setColorAt(.55,QColor(70,104,134,80));back.setColorAt(1,QColor(0,0,0,0))
+        p.save();p.translate(cx,cy);p.scale(cx,min(cy,max(width,height)*.62));p.fillRect(QRectF(-1,-1,2,2),back);p.restore()
         if target.right()<w-85:
             p.setPen(QColor("#20384b"));p.setFont(QFont("Segoe UI",15,QFont.Bold,True));p.drawText(w-110,38,"ATTACK");p.drawText(w-93,57,"SHARK")
-        warm=QRadialGradient(QPointF(cx,cy+height*.35),width*.8)
-        warm.setColorAt(0,QColor(255,111,33,42));warm.setColorAt(1,QColor(0,0,0,0));p.fillRect(self.rect(),warm)
         p.drawPixmap(target,self.pix,QRectF(self.pix.rect()));self.hotspots(p,target,HOTSPOTS[self.model])
 
     def hotspots(self,p,target,points):
         """Numbers that match the list of buttons on the left."""
         for n,(x,y) in enumerate(points,1):
-            point=QPointF(target.x()+x*target.width(),target.y()+y*target.height());radius=13
-            g=QRadialGradient(point,radius*1.7);g.setColorAt(0,QColor(255,125,18,150));g.setColorAt(1,QColor(255,80,0,0))
-            p.setPen(Qt.NoPen);p.setBrush(g);p.drawEllipse(point,radius*1.7,radius*1.7)
+            active=n-1==self.active;radius=14 if active else 9
+            point=QPointF(target.x()+x*target.width(),target.y()+y*target.height())
+            if active:
+                g=QRadialGradient(point,radius*1.9);g.setColorAt(0,QColor(255,125,18,190));g.setColorAt(1,QColor(255,80,0,0))
+                p.setPen(Qt.NoPen);p.setBrush(g);p.drawEllipse(point,radius*1.9,radius*1.9)
             grad=QLinearGradient(point-QPointF(0,radius),point+QPointF(0,radius));grad.setColorAt(0,QColor("#ff9b32"));grad.setColorAt(1,QColor("#ff6000"))
             p.setBrush(grad);p.setPen(QPen(QColor("#ffe6bf"),1));p.drawEllipse(point,radius,radius)
-            p.setPen(Qt.white);p.setFont(QFont("Segoe UI",11,QFont.Bold));p.drawText(QRectF(point.x()-radius,point.y()-radius,radius*2,radius*2),Qt.AlignCenter,str(n))
+            p.setPen(Qt.white);p.setFont(QFont("Segoe UI",11 if active else 8,QFont.Bold));p.drawText(QRectF(point.x()-radius,point.y()-radius,radius*2,radius*2),Qt.AlignCenter,str(n))
 
 
 class WheelGuard(QObject):
     """Scrolling the page must not remap a button or change a setting."""
     def eventFilter(self,widget,event):
         if event.type()==QEvent.Wheel:event.ignore();return True
+        return False
+
+
+class ButtonFocus(QObject):
+    """Highlights on the photo the button whose list is hovered or open."""
+    def __init__(self,parent,combo,index,scene):
+        super().__init__(parent);self.combo,self.index,self.scene=combo,index,scene
+        combo.installEventFilter(self);combo.view().installEventFilter(self)
+    def eventFilter(self,widget,event):
+        kind=event.type()
+        if widget is self.combo and kind==QEvent.Enter:self.scene().set_active(self.index)
+        elif (widget is self.combo and kind==QEvent.Leave and not self.combo.view().isVisible()) or (widget is not self.combo and kind==QEvent.Hide and not self.combo.underMouse()):
+            if self.scene().active==self.index:self.scene().set_active(None)
         return False
 
 
@@ -384,7 +386,7 @@ class Dashboard(QWidget):
             line.addWidget(badge);combo=QComboBox()
             for name in BUTTON_ACTIONS:combo.addItem(mouse_icon(i),name)
             combo.setCurrentText(action);combo.setMinimumHeight(43)
-            combo.installEventFilter(self.wheel_guard)
+            combo.installEventFilter(self.wheel_guard);ButtonFocus(combo,combo,i,lambda:self.scene)
             combo.currentTextChanged.connect(lambda text,n=i:self.remap(n,text));line.addWidget(combo,1);buttons.box.addLayout(line);self.button_menus.append(combo)
         buttons.box.addWidget(button("Restaurar Padrão",self.reset_buttons));left.addWidget(buttons)
         self.profiles_panel=Panel();self.profile_box=self.profiles_panel.box
@@ -403,7 +405,7 @@ class Dashboard(QWidget):
         battery.box.addWidget(inner)
         averages=QHBoxLayout();averages.setSpacing(10);self.battery_stats={}
         for key,title in (("discharge","Duração média"),("charge","Recarga média"),("remaining","Tempo restante")):
-            cell=QVBoxLayout();cell.setSpacing(1);heading=label(title,11,"#8295a7");cell.addWidget(heading);value=label("Medindo…",14,bold=True);cell.addWidget(value);averages.addLayout(cell,1);self.battery_stats[key]=value
+            cell=QVBoxLayout();cell.setSpacing(2);heading=label(title,13,"#a8bdcc");cell.addWidget(heading);value=label("—",18,bold=True);cell.addWidget(value);averages.addLayout(cell,1);self.battery_stats[key]=value
         self.remaining_title=heading  # last column
         battery.box.addLayout(averages);middle.addWidget(battery)
         midw=QWidget();midw.setLayout(middle);layout.addWidget(midw,35)
