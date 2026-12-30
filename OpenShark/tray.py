@@ -9,32 +9,69 @@ from pystray import Menu, MenuItem
 
 from .alerts import LowBatteryAlert
 from .autostart import is_autostart_enabled, set_autostart
+from .battery import format_duration
 from .monitor import MouseMonitor
 
 
-def create_battery_icon(percent: Optional[int], charging: bool = False) -> Image.Image:
-    image = Image.new("RGBA", (64, 64), "#111713")
-    draw = ImageDraw.Draw(image)
-    color = ("#70CFFF" if charging else "#F3A76B" if percent is not None
-             and percent <= 10 else "#D5F279")
-    draw.rounded_rectangle((3, 3, 60, 60), radius=13, outline=color, width=3)
-    if charging and percent is None:
-        draw.polygon([(35,9),(17,36),(29,36),(24,55),(47,27),(34,27)],fill=color)
-        return image
-    label = "⚡" if charging and percent is None else "–" if percent is None else str(percent)
-    font_size = 38 if len(label) <= 2 else 29
-    try:
-        font = ImageFont.truetype("bahnschrift.ttf", font_size)
-    except OSError:
+def _icon_font(label):
+    """Largest bold font whose label still fits the 64 px icon."""
+    for name in ("arialbd.ttf", "segoeuib.ttf", "bahnschrift.ttf"):
         try:
-            font = ImageFont.truetype("arialbd.ttf", font_size)
+            for size in range(60, 20, -2):
+                font = ImageFont.truetype(name, size)
+                left, top, right, bottom = font.getbbox(label)
+                if right - left <= 60 and bottom - top <= 52:
+                    return font
         except OSError:
-            font = ImageFont.load_default()
-    bounds = draw.textbbox((0, 0), label, font=font)
-    width, height = bounds[2] - bounds[0], bounds[3] - bounds[1]
-    draw.text(((64 - width) / 2, (64 - height) / 2 - bounds[1] - 2), label,
-              font=font, fill=color)
+            continue
+    return ImageFont.load_default()
+
+
+def create_battery_icon(percent: Optional[int], charging: bool = False) -> Image.Image:
+    """Windows shows this at 16-24 px, so the number takes all the space."""
+    image = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(image)
+    if charging:
+        color = "#7FD4FF"
+    elif percent is None:
+        color = "#A9B6C2"
+    elif percent <= 10:
+        color = "#FF6B5E"
+    elif percent <= 20:
+        color = "#FFB84D"
+    else:
+        color = "#5CF2A0"
+    draw.rounded_rectangle((0, 0, 63, 63), radius=12, fill="#0B1218")
+    if charging and percent is None:
+        draw.polygon([(36, 4), (12, 37), (29, 37), (24, 60), (52, 25), (35, 25)], fill=color)
+        return image
+    label = "–" if percent is None else str(percent)
+    font = _icon_font(label)
+    left, top, right, bottom = draw.textbbox((0, 0), label, font=font)
+    height = 56 if percent is not None else 64
+    draw.text(((64 - right - left) / 2, (height - bottom - top) / 2), label, font=font, fill=color)
+    if percent is not None:
+        draw.rounded_rectangle((5, 56, 58, 60), radius=2, fill="#33424E")
+        draw.rounded_rectangle((5, 56, 5 + max(4, round(53 * percent / 100)), 60), radius=2, fill=color)
     return image
+
+
+def describe(state):
+    """Tooltip for the notification-area icon (Windows allows 127 characters)."""
+    if not state.connected:
+        return "OpenShark · mouse desconectado"
+    name = f"Attack Shark {state.model}" if state.model else state.name
+    if state.level is None:
+        return f"{name} · {'carregando' if state.charging else 'bateria sem leitura'}"
+    text = f"{name} · {'≈' if state.approximate else ''}{state.level}%"
+    if state.full:
+        text += " · carga completa"
+    elif state.charging:
+        text += " · carregando"
+    if state.remaining_seconds:
+        text += (f"\n{format_duration(state.remaining_seconds / 3600)} "
+                 f"{'para completar' if state.charging else 'de uso restante'}")
+    return text[:127]
 
 
 class TrayService:
@@ -62,8 +99,10 @@ class TrayService:
         self._stop.set()
         if self.icon:
             self.icon.stop()
-        if self._refresh_thread and self._refresh_thread.is_alive():
-            self._refresh_thread.join(timeout=2)
+        for thread in (self._refresh_thread, self._icon_thread):
+            if thread and thread.is_alive():
+                thread.join(timeout=2)
+        self.icon = None
 
     def set_enabled(self, enabled: bool):
         if enabled:
@@ -88,25 +127,21 @@ class TrayService:
         set_autostart(not is_autostart_enabled())
 
     def _refresh(self):
-        previous = None
+        previous = (None, None)
         while not self._stop.wait(0.5):
             if not self.icon or not self.icon.visible:
                 continue
             state = self.monitor.snapshot()
-            signature = (state.connected, state.name, state.percent, state.charging)
-            if signature != previous:
-                self.icon.icon = create_battery_icon(state.percent if state.connected else None,
-                                                     state.charging)
-                if not state.connected:
-                    self.icon.title = "OpenShark · mouse desconectado"
-                elif state.wired:
-                    self.icon.title = "Attack Shark · carregando pelo cabo USB"
-                elif state.percent is None:
-                    self.icon.title = f"{state.name} · bateria sem leitura"
-                else:
-                    power = " · carregando" if state.charging else ""
-                    self.icon.title = f"{state.name} · {state.percent}%{power}"
-                previous = signature
+            level = state.level if state.connected else None
+            face, title = (level, bool(state.charging)), describe(state)
+            try:
+                if face != previous[0]:
+                    self.icon.icon = create_battery_icon(*face)
+                if title != previous[1]:
+                    self.icon.title = title
+                previous = (face, title)
+            except Exception as exc:  # Explorer restarting; retried next round
+                print(f"[OpenShark] Ícone da bandeja indisponível: {exc}")
             if self._alert.should_notify(state):
                 try:
                     self.icon.notify(

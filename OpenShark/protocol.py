@@ -56,16 +56,12 @@ def r1_dpi_code(dpi):
 
 
 def x11_dpi_code(dpi):
-    if dpi == 20100:
-        return 0xeb, 1, True
-    doubled = dpi > 10000
-    base = round(dpi / 2) if doubled else dpi
-    if base > 10000:
-        code = 199 + (base - 10100) // 100
-        return code & 0xff, code >> 8, doubled
-    if base > 5000 and base % 100 == 0:
-        return DPI_3311[base // 100 - 1], 1, doubled
-    return DPI_3311[(base - 50) // 50], 0, doubled
+    """Return (low byte, high byte, multiplier) as the public X11 driver does."""
+    multiplier = 1 if dpi <= 12000 else 2 if dpi <= 24000 else 3
+    base = dpi / multiplier
+    if base < 10050:
+        return DPI_3311[min(200, int(base / 50 + 0.5)) - 1], 0, multiplier
+    return DPI_3311[99 + int(base / 100 + 0.5)], 1, multiplier
 
 
 def build_dpi(profile):
@@ -80,10 +76,6 @@ def build_dpi(profile):
             if dpi > 12000:
                 high |= 1 << i
         buf[6] = buf[7] = high
-        buf[3] = int(profile["angle_snap"])
-        buf[4] = int(profile["ripple"])
-        buf[24] = profile["active_stage"]
-        return checksum(buf, 3, 50, 50)
     elif model == "X6":
         buf[0:3] = b"\x04\x38\x01"
         buf[5], buf[7], buf[49] = 0x3f, 1, 1
@@ -100,45 +92,20 @@ def build_dpi(profile):
     else:
         buf[6] = buf[7] = 0
         for i, dpi in enumerate(profile["dpi"]):
-            x, y, doubled = x11_dpi_code(dpi)
-            buf[8 + i], buf[16 + i] = x, y
-            if doubled:
-                buf[6] |= 1 << i
-    buf[0] = 0x04
-    buf[1] = 0x38
-    buf[2] = profile.get("active_stage", 1)
-    buf[5] = 0x3F
-
-    # Polling rate code at byte 24: 0 = 125Hz, 1 = 250Hz, 2 = 500Hz, 3 = 1000Hz
-    poll_rate = profile.get("polling", 1000)
-    buf[24] = {125: 0, 250: 1, 500: 2, 1000: 3}.get(poll_rate, 3)
-
-    # LOD in byte 46 (1 or 2 mm)
-    buf[46] = profile.get("lod_mm", 1)
-
-    # Flags in byte 48 (Motion Sync bit 0, Ripple bit 1, Angle Snap bit 2)
-    flags = 0x01 if profile.get("motion_sync", True) else 0x00
-    if profile.get("ripple", False):
-        flags |= 0x02
-    if profile.get("angle_snap", False):
-        flags |= 0x04
-    buf[48] = flags
-
-    # Debounce delay in byte 49
-    debounce = profile.get("response", 8)
-    if not (1 <= debounce <= 20):
-        debounce = 8
-    buf[49] = debounce
-
+            buf[8 + i], buf[16 + i], multiplier = x11_dpi_code(dpi)
+            if multiplier > 1:
+                buf[4 + multiplier] |= 1 << i  # byte 6 doubles, byte 7 triples
+    # Byte 2 is the profile ID (always 1) and byte 24 the active stage on the
+    # three models; polling and response time have reports of their own.
+    buf[3] = int(profile["angle_snap"])
+    buf[4] = int(profile["ripple"])
+    buf[24] = profile["active_stage"]
     return checksum(buf, 3, 50, 50)
 
 
 def build_polling(profile):
-    if profile["model"] == "R1":
-        codes = {125: (0x08, 0xF7), 250: (0x04, 0xFB),
-                 500: (0x02, 0xFD), 1000: (0x01, 0xFE)}
-        return bytes((0x06, 0x09, 0x01, *codes[profile["polling"]], 0, 0, 0, 0))
-    return build_dpi(profile)
+    code = {125: 8, 250: 4, 500: 2, 1000: 1}[profile["polling"]]
+    return bytes((6, 9, 1, code, 0xff - code, 0, 0, 0, 0))
 
 
 def build_power(profile):
@@ -174,7 +141,7 @@ def reports_for(profile, section="all"):
     report = {"dpi": build_dpi, "polling": build_polling,
               "power": build_power, "buttons": build_buttons}
     if section == "all":
-        sections = ("dpi", "polling", "power", "buttons") if profile["model"] == "R1" else ("dpi", "power", "buttons")
+        sections = ("dpi", "polling", "power", "buttons")
     else:
         sections = (section,)
     return [report[key](profile) for key in sections]

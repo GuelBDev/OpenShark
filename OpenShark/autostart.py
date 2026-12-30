@@ -49,4 +49,3 @@ def set_autostart(enable: bool) -> bool:
     except Exception as e:
         print(f"[AutoStart] Registry error: {e}")
         return False
-

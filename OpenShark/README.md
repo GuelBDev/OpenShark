@@ -20,7 +20,7 @@ python -m pip install pyinstaller
 
 ## Uso
 
-1. Conecte o dongle 2,4 GHz e desconecte o cabo USB do mouse para receber a bateria wireless.
+1. Conecte o dongle 2,4 GHz ou o cabo USB. A bateria aparece nos dois modos.
 2. O modelo é detectado automaticamente. Para receptores R1/X6 que compartilham identificadores, conecte o cabo uma vez: o app lembra a identidade do receptor neste PC.
 3. Edite DPI, botões, sensor ou energia e clique em **Aplicar**. O rodapé só informa sucesso quando o receptor confirmar o relatório HID.
 4. Use **Perfis** para criar, renomear, importar, exportar e aplicar conjuntos de ajustes. Os perfis ficam em `%LOCALAPPDATA%\OpenShark\profiles.json`.
@@ -40,7 +40,7 @@ O dongle não oferece leitura confiável das configurações atuais no R1/X6. Ao
 
 **ACK confirma que o dongle aceitou o pacote**, não mede o efeito físico de cada ajuste. No X6 e X11, a comunicação real ainda precisa ser testada com esses mouses. A biblioteca de macros ainda não grava macros no firmware; a interface indica isso. Outras linhas Attack Shark exigem identificação e protocolo próprios antes de receber controles de escrita.
 
-No Windows, a presença do receptor `1D57:FA60` não significa que o mouse está em modo wireless. Quando o R1 está ligado pelo cabo (`1D57:FA61`), o painel mostra Carregando e bloqueia a gravação wireless. O botão físico 6 atualiza o estágio de DPI destacado no painel. Sem leitura do dongle, a bateria mostra `—` em vez de um número estimado.
+No Windows, a presença do receptor `1D57:FA60` não significa que o mouse está em modo wireless. Quando o R1 está ligado pelo cabo (`1D57:FA61`), o painel mostra Carregando e bloqueia a gravação wireless. O botão físico 6 atualiza o estágio de DPI destacado no painel. Sem nenhuma leitura, a bateria mostra `—`. R1 e X6 informam a bateria de 10 em 10%; entre as leituras o valor é estimado e marcado com `≈`.
 
 ## Fontes do protocolo
 
@@ -48,9 +48,9 @@ No Windows, a presença do receptor `1D57:FA60` não significa que o mouse está
 - [X6: capturas e documentação do receptor](https://github.com/blak0p/attack-shark-linux/blob/main/docs/protocol-captures.md)
 - [X11: codificadores e documentação](https://github.com/HarukaYamamoto0/attack-shark-x11-driver)
 
-A tabela PAW3311 usada no DPI do X11 é derivada de código MIT; veja [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md). A arte do mouse exibida no painel é carregada da pasta do software oficial já presente no computador, se disponível; não é incluída no executável. O OpenShark não é afiliado à Attack Shark.
+A tabela PAW3311 usada no DPI do X11 é derivada de código MIT; veja [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md). As fotos dos mouses em `assets/mice` são imagens de produto da Attack Shark, usadas só para identificar cada modelo. O OpenShark não é afiliado à Attack Shark.
 
-## Atualizações (v0.6.3)
+## Atualizações
 
 Em Configurações, use Verificar atualizações. O app consulta as releases públicas de GuelBDev/OpenShark, baixa OpenShark.exe e verifica o SHA-256 antes de instalar. A versão anterior é preservada como OpenShark.exe.bak.
 
